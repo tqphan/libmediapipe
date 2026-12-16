@@ -381,6 +381,30 @@ jobs:
           EOF
           grep -n -A6 'module_name = "protobuf"' MODULE.bazel
 
+      # mediapipe/util/resource_util_windows.cc (only built on Windows) calls
+      # absl::StrCat without including its header (v1.4.0 and master as of
+      # 2026-12-16). Its target already depends on absl/strings.
+      - if: runner.os == 'Windows'
+        name: Patch MediaPipe (missing include on Windows)
+        working-directory: mediapipe
+        run: |
+          python - <<'EOF'
+          import pathlib
+          p = pathlib.Path("mediapipe/util/resource_util_windows.cc")
+          s = p.read_text()
+          include = '#include "absl/strings/str_cat.h"'
+          if include in s or "absl::StrCat" not in s:
+              print("nothing to patch")
+          else:
+              lines = s.splitlines(keepends=True)
+              at = [i for i, l in enumerate(lines) if l.startswith('#include "absl/status/statusor.h"')]
+              if len(at) != 1:
+                  raise SystemExit("resource_util_windows.cc changed; update this step")
+              lines.insert(at[0] + 1, include + "\n")
+              p.write_text("".join(lines))
+              print("added", include)
+          EOF
+
       # XNNPACK (at the commit MediaPipe v1.4.0 pins) matches arm64 Windows
       # (windows_arm64, in its "aarch64" and "arm" groups) but gives it
       # MSVC-style C flags (/Drestrict=), meant for cl.exe. This build uses
