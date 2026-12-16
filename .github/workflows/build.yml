@@ -39,8 +39,8 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: MediaPipe tag or commit (no public tag exists for 1.0.1)
-        default: v1.0.0
+        description: MediaPipe tag or commit
+        default: v1.4.0
       platforms:
         description: Platforms to build (comma-separated linux, linux-arm64, windows, windows-arm64, macos)
         default: linux,linux-arm64,windows,windows-arm64,macos
@@ -53,7 +53,7 @@ permissions:
   contents: read
 
 env:
-  MEDIAPIPE_REF: ${{ inputs.ref || 'v1.0.0' }}
+  MEDIAPIPE_REF: ${{ inputs.ref || 'v1.4.0' }}
   OPENCV_VERSION: '4.14.0'
   # The commit the 4.14.0 tag points to (api.github.com/repos/opencv/opencv/git/ref/tags/4.14.0).
   OPENCV_COMMIT: 0654a42e19215ef25b1d367d822f3c630447e7c7
@@ -381,70 +381,38 @@ jobs:
           EOF
           grep -n -A6 'module_name = "protobuf"' MODULE.bazel
 
-      # XNNPACK's "aarch64" group leaves out Windows, so on arm64 Windows it
-      # would build none of its Arm kernels while its C code still calls them.
-      # Its windows_aarch64 setting also tests cpu "aarch64_windows", but
-      # Bazel's arm64 Windows cpu is "arm64_windows". The patch fixes both and
-      # passes the Arm and GCC-style flags through clang-cl the way XNNPACK
-      # already does for x64 clang-cl.
+      # XNNPACK (at the commit MediaPipe v1.4.0 pins) matches arm64 Windows
+      # (windows_arm64, in its "aarch64" and "arm" groups) but gives it
+      # MSVC-style C flags (/Drestrict=), meant for cl.exe. This build uses
+      # clang-cl, so the patch passes the GCC-style ones (-std=c99) through
+      # clang-cl instead, the way XNNPACK already does for x64 clang-cl.
       - if: runner.os == 'Windows' && runner.arch == 'ARM64'
         name: Patch dependencies (arm64 Windows)
         working-directory: mediapipe
         run: |
           python - <<'EOF'
           import pathlib
-          # One file per patch: Bazel's patcher put a two-file patch's hunks on the wrong file.
-          config_patch = (
-              "--- a/build_config/BUILD.bazel\n"
-              "+++ b/build_config/BUILD.bazel\n"
-              "@@ -144,7 +144,7 @@\n"
-              " config_setting(\n"
-              '     name = "windows_aarch64",\n'
-              "     values = {\n"
-              '-         "cpu": "aarch64_windows",\n'
-              '+         "cpu": "arm64_windows",\n'
-              "     },\n"
-              " )\n"
-              " \n"
-              "@@ -340,6 +340,7 @@\n"
-              '         ":macos_arm64",\n'
-              '         ":tvos_arm64",\n'
-              '         ":watchos_arm64_32",\n'
-              '+        ":windows_aarch64",\n'
-              "     ],\n"
-              " )\n"
-              " \n"
-          )
           defs_patch = (
               "--- a/build_defs.bzl\n"
               "+++ b/build_defs.bzl\n"
-              "@@ -351,6 +351,7 @@\n"
-              '             "//build_config:macos_x86_64_legacy": gcc_x86_copts,\n'
-              '             "//build_config:macos_arm64": aarch64_copts,\n'
-              '             "//build_config:windows_x86_64_clangcl": ["/clang:" + opt for opt in gcc_x86_copts],\n'
-              '+            "//build_config:windows_aarch64": ["/clang:" + opt for opt in aarch64_copts],\n'
-              '             "//build_config:windows_x86_64_clang": gcc_x86_copts,\n'
-              '             "//build_config:windows_x86_64_mingw": mingw_copts + gcc_x86_copts,\n'
-              '             "//build_config:windows_x86_64_msys": msys_copts + gcc_x86_copts,\n'
-              "@@ -373,6 +374,7 @@\n"
-              '             "//conditions:default": [],\n'
-              "         }) + select({\n"
-              '             "//build_config:windows_x86_64_clangcl": ["/clang:" + opt for opt in gcc_copts],\n'
-              '+            "//build_config:windows_aarch64": ["/clang:" + opt for opt in gcc_copts],\n'
-              '             "//build_config:windows_x86_64_clang": gcc_copts,\n'
+              "@@ -389,7 +389,7 @@\n"
               '             "//build_config:windows_x86_64_mingw": gcc_copts,\n'
               '             "//build_config:windows_x86_64_msys": gcc_copts,\n'
+              '             "//build_config:windows_x86_64": msvc_copts,\n'
+              '-            "//build_config:windows_arm64": msvc_copts,\n'
+              '+            "//build_config:windows_arm64": ["/clang:" + opt for opt in gcc_copts],\n'
+              '             "//conditions:default": gcc_copts,\n'
+              "         }) + select({\n"
+              '             "//:optimized_build": optimized_copts,\n'
           )
-          pathlib.Path("third_party/xnnpack_windows_arm64_config.patch").write_bytes(config_patch.encode())
           pathlib.Path("third_party/xnnpack_windows_arm64_defs.patch").write_bytes(defs_patch.encode())
           w = pathlib.Path("WORKSPACE")
           s = w.read_text()
-          old = 'strip_prefix = "XNNPACK-68167d1fefa50296f0588ec280f48c58357ca898",'
+          old = 'strip_prefix = "XNNPACK-53a1797ba4360cbde068f2a984652be0f0b7b6fe",'
           if s.count(old) != 1:
               raise SystemExit("XNNPACK http_archive not found; update this step for the new XNNPACK version")
           w.write_text(s.replace(old, old + (
-              '\n    patches = ["@//third_party:xnnpack_windows_arm64_config.patch",'
-              ' "@//third_party:xnnpack_windows_arm64_defs.patch"],'
+              '\n    patches = ["@//third_party:xnnpack_windows_arm64_defs.patch"],'
               '\n    patch_args = ["-p1"],')))
 
           # MediaPipe's //mediapipe:windows also requires x86_64, so on arm64

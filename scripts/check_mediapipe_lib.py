@@ -4,7 +4,7 @@ functions game-face loads.
     python scripts/check_mediapipe_lib.py path/to/libmediapipe.{so,dll,dylib}
 
 Fails when the file contains any trace of the Clearcut logger that the PyPI
-wheels ship from 0.10.35 on, or when a function face_tracker.cpp resolves is
+wheels ship from 0.10.35 on, or when a function game-face resolves is
 missing. The scan works on raw bytes, so it runs the same on every platform;
 the platform's own tools (nm, dumpbin) cover imports in the workflow.
 """
@@ -17,14 +17,22 @@ FORBIDDEN = [
     b"googleapis.com/log",
 ]
 
-# Keep in sync with the symbols app/core/src/face_tracker.cpp resolves.
+# Keep in sync with the symbols game-face resolves: app/core/src/face_tracker.cpp
+# and image_segmenter.cpp (covered-face detection).
 REQUIRED = [
     b"MpFaceLandmarkerCreate",
     b"MpFaceLandmarkerDetectImage",
     b"MpFaceLandmarkerDetectForVideo",
     b"MpFaceLandmarkerCloseResult",
     b"MpFaceLandmarkerClose",
+    b"MpImageSegmenterCreate",
+    b"MpImageSegmenterSegmentImage",
+    b"MpImageSegmenterCloseResult",
+    b"MpImageSegmenterClose",
     b"MpImageCreateFromUint8Data",
+    b"MpImageGetWidth",
+    b"MpImageGetHeight",
+    b"MpImageDataFloat32",
     b"MpImageFree",
     b"MpErrorFree",
 ]
