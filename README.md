@@ -16,6 +16,8 @@ Each [release](https://github.com/tqphan/libmediapipe/releases) has one zip per 
 | `libmediapipe-<ref>-windows-arm64.zip` | clang-cl (LLVM) with VS 2022 | Windows 11 on Arm | built from source, linked in |
 | `libmediapipe-<ref>-macos-arm64.zip` | Apple Clang | macOS 12+ | built from source, linked in |
 
+The library has every Tasks C API except retrieval (`MpSemanticRetriever`, `MpUniversalEmbedder`): from MediaPipe v1.4.0 it expects the application to supply SQLite, so the workflow leaves it out.
+
 Each zip holds the library, anything it needs next to it, `LICENSE.mediapipe`, `LICENSE.opencv`, `SOURCE.txt` (the exact MediaPipe commit) and its own `SHA256SUMS`. Tags are `mediapipe-<MediaPipe ref>-<short commit of this repo>`, and a release is never overwritten.
 
 Before publishing, every library passes these checks:

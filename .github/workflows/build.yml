@@ -868,6 +868,8 @@ jobs:
           cat > notes.md <<EOF
           libmediapipe (the MediaPipe Tasks C API library) built from the open-source MediaPipe tree, without the Clearcut usage logger that PyPI's mediapipe wheels ship from 0.10.35 on. Each library passed \`scripts/check_mediapipe_lib.py\` (no telemetry strings, all C API functions game-face uses) and a check for network imports; each Windows DLL was also checked for its architecture (x64 or ARM64).
 
+          It has every Tasks C API except retrieval (MpSemanticRetriever, MpUniversalEmbedder), which needs the application to supply SQLite.
+
           $source. Workflow: [run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) at libmediapipe commit $GITHUB_SHA.
 
           | Zip | Compiler | Runs on | OpenCV $OPENCV_VERSION (core, imgproc) |
