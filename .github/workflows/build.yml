@@ -149,6 +149,27 @@ jobs:
             exit 1
           fi
 
+      # From v1.4.0 the monolithic library also links the retrieval C API,
+      # whose SQLite memory store expects the final binary to supply SQLite
+      # (MediaPipe's Python package does), so lld-link and Apple's ld stop at
+      # undefined SqliteMemoryStore symbols. game-face doesn't use retrieval;
+      # leave it out.
+      - name: Patch MediaPipe (no retrieval C API)
+        working-directory: mediapipe
+        run: |
+          python - <<'EOF'
+          import pathlib
+          p = pathlib.Path("mediapipe/tasks/c/BUILD")
+          s = p.read_text()
+          start = s.index('name = "mediapipe_source"')
+          old = "           MEDIAPIPE_TASKS_C_RETRIEVAL_DEPS +\n"
+          if s.count(old, start) != 1:
+              raise SystemExit("mediapipe_source's deps changed; update this step")
+          i = s.index(old, start)
+          p.write_text(s[:i] + s[i + len(old):])
+          EOF
+          grep -n -A25 'name = "mediapipe_source"' mediapipe/tasks/c/BUILD | grep -n 'MEDIAPIPE_TASKS_C' || true
+
       # The build tree needs more than the ~14 GB the runner has free.
       - if: runner.os == 'Linux'
         name: Free disk space
@@ -561,6 +582,8 @@ jobs:
           if [ "$RUNNER_ARCH" = X64 ]; then
             arch_flags=(--define=xnn_enable_avxvnniint8=false)
           fi
+          mkdir -p "$RUNNER_TEMP/logs"
+          # Saved for the failure annotations (bash here runs with pipefail).
           bazel build \
             --compilation_mode=opt --strip=always --jobs=auto \
             --copt=-DNDEBUG --copt=-DLITERT_DISABLE_NPU \
@@ -568,7 +591,7 @@ jobs:
             "${arch_flags[@]}" \
             --repo_env=CC=clang-18 \
             --action_env=PYTHON_BIN_PATH="$(which python)" \
-            //mediapipe/tasks/c:libmediapipe
+            //mediapipe/tasks/c:libmediapipe 2>&1 | tee "$RUNNER_TEMP/logs/bazel-build.log"
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp -L bazel-bin/mediapipe/tasks/c/${{ matrix.lib }} "$GITHUB_WORKSPACE/out/"
 
@@ -662,6 +685,8 @@ jobs:
         name: Build
         working-directory: mediapipe
         run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          # Saved for the failure annotations (bash here runs with pipefail).
           bazel build \
             --compilation_mode=opt --jobs=auto \
             --copt=-DNDEBUG --copt=-DLITERT_DISABLE_NPU \
@@ -669,7 +694,7 @@ jobs:
             --cpu=darwin_arm64 --ios_multi_cpus=i386,x86_64,armv7,arm64 \
             --macos_minimum_os="$MACOS_MIN" \
             --action_env=PYTHON_BIN_PATH="$(which python)" \
-            //mediapipe/tasks/c:libmediapipe
+            //mediapipe/tasks/c:libmediapipe 2>&1 | tee "$RUNNER_TEMP/logs/bazel-build.log"
           mkdir -p "$GITHUB_WORKSPACE/out"
           lib="$GITHUB_WORKSPACE/out/${{ matrix.lib }}"
           cp -L bazel-bin/mediapipe/tasks/c/${{ matrix.lib }} "$lib"
